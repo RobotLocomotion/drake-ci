@@ -176,9 +176,9 @@ else()
 endif()
 
 if(DASHBOARD_JOB_NAME MATCHES "otherbinder")
-  set(DRAKE_PYTHON_BINDER "nanobind")
-else()
   set(DRAKE_PYTHON_BINDER "pybind11")
+else()
+  set(DRAKE_PYTHON_BINDER "nanobind")
 endif()
 
 # Set the source and binary trees.

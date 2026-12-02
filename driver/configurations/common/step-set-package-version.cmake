@@ -32,18 +32,18 @@ else()
     set(DASHBOARD_DRAKE_VERSION "0.0.${DASHBOARD_PACKAGE_DATE_TIME}+unknown")
   endif()
 
-  # For builds with the non-default binder (currently nanobind), we want to
+  # For builds with the legacy binder (pybind11), we want to
   # salt the name with those details.
-  if(DRAKE_PYTHON_BINDER STREQUAL "nanobind")
+  if(DRAKE_PYTHON_BINDER STREQUAL "pybind11")
     if(DASHBOARD_DRAKE_VERSION MATCHES "\\+")
       string(REGEX REPLACE
         "^([^+]*)\\+(.*)$"
-        "\\1a1+\\2"
+        "\\1b1+\\2"
         DASHBOARD_DRAKE_VERSION
          "${DASHBOARD_DRAKE_VERSION}"
       )
     else()
-      string(APPEND DASHBOARD_DRAKE_VERSION "a1")
+      string(APPEND DASHBOARD_DRAKE_VERSION "b1")
     endif()
   endif()
 
