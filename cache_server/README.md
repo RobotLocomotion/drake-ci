@@ -4,12 +4,13 @@
 - [Configuring a New Cache Server](#configuring-a-new-cache-server)
 - [Cache Server Automated Monitoring](#cache-server-automated-monitoring)
 - [Manually Cleaning the Cache](#manually-cleaning-the-cache)
+- [Debugging Cache Cleaning](#debugging-cache-cleaning)
 
 ## Cache Server Overview
 
 For instructions on logging into or creating a new cache server, see the drake
 continuous integration details document. The current cache server used by Linux
-and macOS jobs is hosted on AWS with a 2TB TBS volume, and requires Kitware or
+and macOS jobs is hosted on AWS with a 2 TB EBS volume and requires Kitware or
 TRI VPN to access.
 
 The cache server is running an `nginx` server as the backend.  For more
@@ -20,13 +21,16 @@ to simply setting the `bazel` cache server entries to different subdirectories.
 
 1. A cached build will configure [`remote.bazelrc.in`][remote_bazelrc]:
 
-    - If this build is populating the cache (`nightly`, `continuous`) or reading
-      from the cache (`experimental`).  Some special jobs (e.g., packaging) do
-      not use the cache at all.  Jobs setting `--remote_accept_cache` to `yes`
-      can read from the cache, jobs setting `--remote_upload_local_results` to
-      `yes` populate the cache.  Experimental jobs should never populate the
-      cache as these are typically going to be pull request builds, which will
-      start creating conflicts.
+    - If this build is populating the cache (`continuous`) or reading from the
+      cache (`experimental`, `nightly`). Some special jobs (e.g.,
+      `unprovisioned`, `packaging`) do not use the cache at all. Jobs setting
+      `--remote_accept_cache` to `yes` can read from the cache, jobs setting
+      `--remote_upload_local_results` to `yes` populate the cache.
+
+      Experimental jobs should *never* populate the cache as these are
+      typically going to be pull request builds, which will start creating
+      conflicts.
+
     - The salt for the build, computed in [`cache.cmake`][cache_cmake], which
       determines the final server url for the `--remote_cache=${url}` flag.
       When using `nginx` as the server backend, suppose the server is running
@@ -39,13 +43,13 @@ to simply setting the `bazel` cache server entries to different subdirectories.
    setting `autoindex on;` which allows us to query directory contents
    (including viewing `/`).
 
-3. Each server should have three `cron` jobs running to remove old files
+3. The server uses `cron` to remove old files
    using [`remove_old_files.py`](./remove_old_files.py), monitor the disk
-   usage using [`disk_usage.py`](./disk_usage.py), and rotate the logs
-   (using `logrotate`).
+   usage using [`disk_usage.py`](./disk_usage.py), and rotate logs using
+   [`rotate_logs.py`](./rotate_logs.py).
 
-4. Each server is checked by a daily automated jenkins production job (that
-   emails buildcops upon failure).  This `cache-server-health-check` job will
+4. The server is checked by a daily automated jenkins production job that
+   emails buildcops upon failure.  This `cache-server-health-check` job will
    first verify that each cache server is reachable, then log in and verify that
    the server has enough disk space remaining for additional cache uploads from
    nightly / continuous.
@@ -107,6 +111,7 @@ All of the configuration options should be executed as `root`.
     ```console
     apt-get install -y \
         git \
+        logrotate \
         python3-venv \
         nginx \
         nginx-extras \
@@ -268,7 +273,7 @@ All of the configuration options should be executed as `root`.
     ```
 
 15. After testing that the populate / read jobs work as desired, manually delete
-    the cache so that it starts clean when nightly / continuous begin running:
+    the cache so that it starts clean when continuous jobs begin populating it:
     `rm -rf /cache/data/*`
 
 16. Consult the drake continuous integration details document for the final
@@ -280,8 +285,8 @@ All of the configuration options should be executed as `root`.
 In addition to routine logging via `cron`, it is helpful to know that the cache
 server has enough space via some form of direct notification.  When a cache
 server is out of disk space, builds will continue on Jenkins without failing and
-can go unnoticed.  The build log for jobs that populate the cache (nightly,
-continuous) will be littered with HTTP "500 Internal Server Error"s.  `bazel`
+can go unnoticed.  The build log for jobs that populate the cache will be
+littered with HTTP "500 Internal Server Error"s. `bazel`
 tried to do an HTTP `PUT`, but the server did not have the ability to store it.
 While the `bazel build` will continue without error, this means that our cache
 is getting out of sync and pruning should happen quickly.  After pruning, it may
@@ -325,9 +330,8 @@ $ /opt/cache_server/drake-ci/cache_server/remove_old_files.py -n manual --days 1
 
 While the data on the cache server itself is fairly easy to replace (it is never
 worth making a backup of this data), **be extremely conscious of what you are
-doing**.  If you delete the entire cache during the day, **all pull request
-builds will become over 10x slower** and will not speed up until continuous
-and/or nightly start repopulating the cache.
+doing**. Deleting the entire cache can substantially slow pull request builds
+until continuous jobs repopulate it.
 
 Depending on your findings, likely you will want to choose one or more of:
 
