@@ -80,6 +80,24 @@ fi
 readonly pty=("-o" "Dpkg::Use-Pty=0")
 
 apt-get update -qq
+
+# Retry download only to avoid non-idempotent upgrade/install hooks.
+aptget_retry_download () {
+  local cmd="${1:?Missing apt-get COMMAND}"
+  shift
+  local retry
+  for retry in $(seq 0 4); do
+    [ "$retry" -gt 0 ] && sleep $(((1 << (retry - 1) * 5)))
+    if [ "$retry" -ge 2 ]; then
+      # Try to also request that the mirror serves up to date results.
+      apt-get "$cmd" -o Acquire::http::No-cache=true -qdy "$@" && break
+    else
+      apt-get "$cmd" -qdy "$@" && break
+    fi
+  done
+}
+
+aptget_retry_download upgrade
 apt-get upgrade -o Dpkg::Options::=--force-confdef \
   -o Dpkg::Options::=--force-confnew "${pty[@]}" -qy
 
@@ -91,6 +109,7 @@ rm -rf /etc/cron.daily/apt-compat /var/log/unattended-upgrades
 # https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html
 # for instructions on installing manually.
 if [[ "${VERSION_CODENAME}" != "noble" ]]; then
+  aptget_retry_download install --no-install-recommends awscli
   apt-get install --no-install-recommends "${pty[@]}" -qy awscli
 fi
 if [[ -z "$(type -P aws)" ]]; then
@@ -98,6 +117,8 @@ if [[ -z "$(type -P aws)" ]]; then
 fi
 
 readonly packages=$(cat "${BASH_SOURCE%/*}/packages-provisioned.txt")
+
+aptget_retry_download install --no-install-recommends ${packages}
 apt-get install --no-install-recommends "${pty[@]}" -qy ${packages}
 
 echo 'verbose = off' > /root/.wgetrc
