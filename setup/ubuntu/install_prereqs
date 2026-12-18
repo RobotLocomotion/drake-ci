@@ -47,6 +47,26 @@ install_gurobi () {
   chown -R root:root "${install_dest}"
 }
 
+readonly pty=("-o" "Dpkg::Use-Pty=0")
+
+# Retry download only to avoid non-idempotent upgrade/install hooks, then run
+# whatever command is passed (along with with -qy and $pty for brevity).
+aptget_retry_download () {
+  local cmd="${1:?Missing apt-get COMMAND}"
+  shift
+  local retry
+  for retry in $(seq 0 4); do
+    [ "$retry" -gt 0 ] && sleep $(((1 << (retry - 1)) * 5))
+    if [ "$retry" -ge 2 ]; then
+      # Try to also request that the mirror serves up to date results.
+      apt-get "$cmd" -o Acquire::http::No-cache=true -qdy "$@" && break
+    else
+      apt-get "$cmd" -qdy "$@" && break
+    fi
+  done || return 1
+  apt-get "$cmd" -qy "${pty[@]}" "$@"
+}
+
 [[ -n "${WORKSPACE-}" ]] || die 'This script must be run on a Jenkins node'
 
 [[ "${EUID}" -eq 0 ]] || die 'This script must be run as root'
@@ -77,11 +97,10 @@ if [[ "${VERSION_CODENAME}" != "noble" && "${disable_amd64v3}" -eq 1 ]]; then
   rm -f /etc/apt/apt.conf.d/99enable-amd64v3 /etc/apt/apt.conf.d/90arch-variant
 fi
 
-readonly pty=("-o" "Dpkg::Use-Pty=0")
-
 apt-get update -qq
-apt-get upgrade -o Dpkg::Options::=--force-confdef \
-  -o Dpkg::Options::=--force-confnew "${pty[@]}" -qy
+
+aptget_retry_download upgrade -o Dpkg::Options::=--force-confdef \
+  -o Dpkg::Options::=--force-confnew
 
 apt-get purge --autoremove "${pty[@]}" -qy cron unattended-upgrades
 rm -rf /etc/cron.daily/apt-compat /var/log/unattended-upgrades
@@ -91,14 +110,15 @@ rm -rf /etc/cron.daily/apt-compat /var/log/unattended-upgrades
 # https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html
 # for instructions on installing manually.
 if [[ "${VERSION_CODENAME}" != "noble" ]]; then
-  apt-get install --no-install-recommends "${pty[@]}" -qy awscli
+  aptget_retry_download install --no-install-recommends awscli
 fi
 if [[ -z "$(type -P aws)" ]]; then
   die 'ERROR: Failed to locate a working installation of awscli.'
 fi
 
 readonly packages=$(cat "${BASH_SOURCE%/*}/packages-provisioned.txt")
-apt-get install --no-install-recommends "${pty[@]}" -qy ${packages}
+
+aptget_retry_download install --no-install-recommends ${packages}
 
 echo 'verbose = off' > /root/.wgetrc
 cp /root/.wgetrc /home/ubuntu/.wgetrc
