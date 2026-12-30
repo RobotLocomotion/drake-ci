@@ -45,7 +45,9 @@ def main(args=None) -> None:
     )
     parser.add_argument(
         '--output',
-        help='Output index to file before uploading',
+        type=Path,
+        metavar='FILE',
+        help='Output index to FILE before uploading',
     )
     options = parser.parse_args(args)
 
@@ -154,7 +156,7 @@ def main(args=None) -> None:
     html.seek(0)
 
     if options.output:
-        Path(options.output).write_bytes(html.getbuffer())
+        options.output.write_bytes(html.getbuffer())
 
     # Upload the index.html to the s3 bucket.
     if not options.dry_run:
