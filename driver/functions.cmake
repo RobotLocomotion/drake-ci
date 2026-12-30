@@ -284,10 +284,19 @@ macro(generate_pip_index_url)
         # ONLY nightly jobs should ever populate the pip index.
         list(APPEND pip_index_cmd "--dry-run")
       endif()
+      if(DASHBOARD_GROUP STREQUAL "experimental")
+        set(pip_index_file "${CTEST_BINARY_DIRECTORY}/index.html")
+        list(APPEND pip_index_cmd "--output" "${pip_index_file}")
+      endif()
       execute_process(
         COMMAND ${pip_index_cmd}
         RESULT_VARIABLE DASHBOARD_PIP_INDEX_URL_RESULT_VARIABLE)
-      if(NOT DASHBOARD_PIP_INDEX_URL_RESULT_VARIABLE EQUAL 0)
+      if(DASHBOARD_PIP_INDEX_URL_RESULT_VARIABLE EQUAL 0)
+        if(DEFINED pip_index_file)
+          ctest_upload(FILES "${pip_index_file}")
+          ctest_submit(PARTS Upload)
+        endif()
+      else()
         append_step_status("PIP INDEX URL" UNSTABLE)
       endif()
     else()
@@ -298,6 +307,7 @@ macro(generate_pip_index_url)
   endif()
   unset(venv)
   unset(pip_index_cmd)
+  unset(pip_index_file)
 endmacro()
 
 #------------------------------------------------------------------------------
