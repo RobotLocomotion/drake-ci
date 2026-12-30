@@ -43,6 +43,10 @@ def main(args=None) -> None:
         action='store_true',
         help='Generate the index without uploading to S3',
     )
+    parser.add_argument(
+        '--output',
+        help='Output index to file before uploading',
+    )
     options = parser.parse_args(args)
 
     # Log in to s3.
@@ -148,6 +152,9 @@ def main(args=None) -> None:
     # NOTE: upload_fileobj uses read(), reset back to the beginning to avoid
     # uploading empty file contents.
     html.seek(0)
+
+    if options.output:
+        Path(options.output).write_bytes(html.getbuffer())
 
     # Upload the index.html to the s3 bucket.
     if not options.dry_run:
