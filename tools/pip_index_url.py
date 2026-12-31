@@ -33,7 +33,7 @@ class Wheel:
     s3_key: str
     yyyymmdd: str
     py_minor: int  # e.g. the 11 in "Python 3.11"
-    sha512: str | None = None
+    sha256: str | None = None
 
 
 def main(args=None) -> None:
@@ -99,16 +99,16 @@ def main(args=None) -> None:
     # Sort by oldest (to match PyPI displaying oldest first).
     wheels.sort(key=operator.attrgetter("yyyymmdd", "py_minor"))
 
-    # Download and parse the `*.sha512` checksum files. File format:
-    # {sha512 hash}  {filename}
+    # Download and parse the `*.sha256` checksum files. File format:
+    # {sha256 hash}  {filename}
     n_wheels = len(wheels)
     fixed_width = len(str(n_wheels))  # to format download progress indicator
     for i, wheel in enumerate(wheels):
-        sha_key = f"{wheel.s3_key}.sha512"
+        sha_key = f"{wheel.s3_key}.sha256"
         print(f"  DOWNLOAD ({i+1: >{fixed_width}}/{n_wheels}): {sha_key}")
         sha_data = io.BytesIO()
         s3.Object(bucket_name, sha_key).download_fileobj(sha_data)
-        wheel.sha512 = sha_data.getvalue().decode("utf-8").strip().split()[0]
+        wheel.sha256 = sha_data.getvalue().decode("utf-8").strip().split()[0]
 
     # Generate the index.html contents to upload.  See for reference:
     # - https://peps.python.org/pep-0503/#specification
@@ -134,11 +134,11 @@ def main(args=None) -> None:
         )
     )
     for wheel in wheels:
-        s3_key, sha512, py_minor = (wheel.s3_key, wheel.sha512, wheel.py_minor)
-        assert sha512 is not None, f"No sha512 found for {s3_key}"
+        s3_key, sha256, py_minor = (wheel.s3_key, wheel.sha256, wheel.py_minor)
+        assert sha256 is not None, f"No sha256 found for {s3_key}"
         html.write(
             bytes(
-                f'<a href="/{s3_key}#sha512={sha512}" '
+                f'<a href="/{s3_key}#sha256={sha256}" '
                 f'data-requires-python="&gt;=3.{py_minor},&lt;3.{py_minor+1}">'
                 f"{Path(s3_key).name}</a><br/>\n",
                 "utf-8",
